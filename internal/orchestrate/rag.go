@@ -18,9 +18,12 @@ func ragBase() string {
 	if host == "" {
 		host = "http://127.0.0.1"
 	}
-	port := os.Getenv("RAG_INGEST_PORT")
+	port := os.Getenv("COFISWARM_RAG_PORT")
 	if port == "" {
-		port = "8001"
+		port = os.Getenv("RAG_INGEST_PORT")
+	}
+	if port == "" {
+		port = "8019"
 	}
 	return host + ":" + port
 }
