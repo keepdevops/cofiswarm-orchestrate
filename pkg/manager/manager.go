@@ -4,6 +4,7 @@
 package manager
 
 import (
+	"github.com/keepdevops/cofiswarm-orchestrate/internal/xdgpath"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -130,7 +131,7 @@ type SwarmFactory struct {
 func DefaultAgentsDir() string {
 	root := os.Getenv("COFISWARM_CONFIG_ROOT")
 	if root == "" {
-		root = "/etc/cofiswarm/config"
+		root = xdgpath.Config("config")
 	}
 	return filepath.Join(filepath.Dir(root), "config", "agents")
 }
