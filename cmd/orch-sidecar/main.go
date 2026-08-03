@@ -1,6 +1,6 @@
 // Command orch-sidecar is the orchestrate-only HTTP sidecar (Go port of
 // cofiswarm_orchestrate.mlx_coordinator.sidecar). It serves /api/orchestrate*
-// on ORCH_SIDECAR_PORT (default 3003), handling the map_reduce, speculative,
+// on COFISWARM_ORCH_PORT (default 8025), handling the map_reduce, speculative,
 // critic_debate, and tree_of_thought modes. All agents speak the OpenAI
 // /v1/chat/completions API, so the MLX backend works for any engine. It also
 // replaces the duplicate cofiswarm-infer-mlx sidecar entrypoint.
@@ -26,7 +26,7 @@ import (
 
 func main() {
 	host := flag.String("host", envOr("ORCH_SIDECAR_HOST", "127.0.0.1"), "listen host")
-	port := flag.Int("port", envIntOr("ORCH_SIDECAR_PORT", 3003), "listen port")
+	port := flag.Int("port", envIntOr2("COFISWARM_ORCH_PORT", "ORCH_SIDECAR_PORT", 8025), "listen port")
 	component := flag.String("component", envOr("ORCH_SIDECAR_COMPONENT", "orchestrate"),
 		"bus identity: 'orchestrate' (.orchestrate.*) or 'infer-mlx' (.infer.mlx.*)")
 	flag.Parse()
@@ -122,4 +122,16 @@ func envIntOr(key string, def int) int {
 		}
 	}
 	return def
+}
+
+// envIntOr2 reads key, then falls back to legacy before def. ORCH_SIDECAR_PORT is
+// shared with the cofiswarmdev monorepo, which defaults it to its own sidecar port;
+// COFISWARM_ORCH_PORT lets this stack be addressed without moving both at once.
+func envIntOr2(key, legacy string, def int) int {
+	if v := os.Getenv(key); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			return n
+		}
+	}
+	return envIntOr(legacy, def)
 }
