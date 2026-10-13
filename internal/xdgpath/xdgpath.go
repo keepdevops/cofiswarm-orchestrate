@@ -1,15 +1,17 @@
-// Package xdgpath supplies the *fallback* config/state/log roots used when no
-// COFISWARM_* override is set, so a component does not assume a privileged
-// system-wide FHS install.
+// Package xdgpath resolves the config/state/log roots for a component without
+// reference to a privileged system-wide FHS install.
 //
 // The previous fallbacks were absolute FHS paths (/etc/cofiswarm, /var/lib/cofiswarm,
 // /var/log/cofiswarm), which pinned every component to one machine-wide tree and
 // required root to create. These resolve under $HOME instead.
 //
-// Deliberately fallback-only: callers keep their existing COFISWARM_ETC /
-// COFISWARM_VAR_LIB / COFISWARM_VAR_LOG handling unchanged, because those variables
-// point at a tree root (e.g. $FHS/var/lib) onto which call sites join "cofiswarm"
-// themselves. Reading them here too would double that segment.
+// This is the sole path resolver: the COFISWARM_ETC / COFISWARM_VAR_LIB /
+// COFISWARM_VAR_LOG branches that carried the FHS tree have been removed, so a
+// component no longer resolves paths from a machine-wide layout. Deployments that
+// want a specific tree point XDG_CONFIG_HOME / XDG_DATA_HOME / XDG_STATE_HOME at it
+// (scripts/stack-up.sh does exactly that). Per-service overrides such as
+// COFISWARM_SWARM_CONFIG or RAG_SQLITE_PATH are unaffected -- those name one file,
+// not a tree root.
 package xdgpath
 
 import (

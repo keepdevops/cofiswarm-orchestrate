@@ -1,10 +1,15 @@
 test/standalone/opt/cofiswarm/*/bin/*
 !test/standalone/opt/cofiswarm/**/.gitkeep
-test/standalone/var/lib/**/*
-!test/standalone/var/lib/**/.gitkeep
-test/standalone/var/log/**/*
-!test/standalone/var/log/**/.gitkeep
-test/standalone/run/**/*
+# Ignore runtime contents but keep the directory skeleton: re-include directories
+# (a bare "dir/**/*" ignores them too, so a nested .gitkeep could never be tracked).
+test/standalone/share/**
+!test/standalone/share/**/
+!test/standalone/share/**/.gitkeep
+test/standalone/state/**
+!test/standalone/state/**/
+!test/standalone/state/**/.gitkeep
+test/standalone/run/**
+!test/standalone/run/**/
 !test/standalone/run/**/.gitkeep
 .env
 *.log
