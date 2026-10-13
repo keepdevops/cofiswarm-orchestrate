@@ -2,22 +2,55 @@ package memory
 
 import "testing"
 
-func TestRequiredGB(t *testing.T) {
-	// On darwin the scale is 1.0, so required = weight * 4.
-	cases := map[string]float64{
-		"map_reduce":      12.0,
-		"speculative":     8.0,
-		"critic_debate":   8.0,
-		"tree_of_thought": 12.0,
-		"unknown":         8.0, // default weight 2.0
+func TestParsePressurePct(t *testing.T) {
+	in := []byte("The system has 38654705664 (2359296 pages with a page size of 16384).\nSystem-wide memory free percentage: 54%\n")
+	pct, ok := parsePressurePct(in)
+	if !ok || pct != 54 {
+		t.Fatalf("pct=%v ok=%v", pct, ok)
 	}
-	for mode, want := range cases {
-		if got := RequiredGB(mode); got != want {
-			// Non-darwin platforms may scale up; only assert exact on darwin.
-			if modeMemoryWeightScale() == 1.0 && got != want {
-				t.Errorf("RequiredGB(%q)=%.1f want %.1f", mode, got, want)
-			}
-		}
+	if gb := roundGB(38654705664 * pct / 100); gb < 19.0 || gb > 19.5 {
+		t.Fatalf("36GB * 54%% = %.1f, want ~19.4", gb)
+	}
+}
+
+func TestParseDarwinVMStatIncludesPurgeable(t *testing.T) {
+	in := []byte("Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free: 1000.\nPages inactive: 2000.\nPages speculative: 0.\nPages purgeable: 500.\n")
+	gb, ok := parseDarwinVMStat(in)
+	if !ok {
+		t.Fatal("parse failed")
+	}
+	// (1000+2000+0+500)*16384 / 1024^3
+	want := roundGB(float64((1000 + 2000 + 500) * 16384))
+	if gb != want {
+		t.Fatalf("got %.1f want %.1f", gb, want)
+	}
+}
+
+func TestRequiredGBScalesWithInstalledRAM(t *testing.T) {
+	prev := totalBytesFn
+	t.Cleanup(func() { totalBytesFn = prev })
+	if modeMemoryWeightScale() != 1.0 {
+		t.Skip("vllm scale is host-dependent")
+	}
+	totalBytesFn = func() int64 { return 36 * 1024 * 1024 * 1024 }
+	if got := RequiredGB("map_reduce"); got != 12.0 {
+		t.Fatalf("36GB map_reduce=%v want 12.0", got)
+	}
+	totalBytesFn = func() int64 { return 16 * 1024 * 1024 * 1024 }
+	if got := RequiredGB("map_reduce"); got != 5.3 {
+		t.Fatalf("16GB map_reduce=%v want 5.3", got)
+	}
+	totalBytesFn = func() int64 { return 8 * 1024 * 1024 * 1024 }
+	if got := RequiredGB("speculative"); got != 1.8 {
+		t.Fatalf("8GB speculative=%v want 1.8", got)
+	}
+}
+
+func TestCheckModeMemoryOKSkipGuard(t *testing.T) {
+	t.Setenv("COFISWARM_ORCH_SKIP_MEMORY_GUARD", "1")
+	ok, msg := CheckModeMemoryOK("map_reduce")
+	if !ok || msg != "" {
+		t.Fatalf("skip guard: ok=%v msg=%q", ok, msg)
 	}
 }
 

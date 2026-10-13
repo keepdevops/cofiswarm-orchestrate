@@ -17,15 +17,46 @@ import (
 	"time"
 )
 
-const fallbackAvailableGB = 16.0
+// totalBytesFn is the installed-RAM probe. Tests replace it.
+var totalBytesFn = detectTotalBytes
+
+// TotalGB is installed host RAM. On Apple Silicon this is the unified pool
+// (CPU + Metal share hw.memsize). Never add a GPU/VRAM figure to this.
+func TotalGB() float64 {
+	b := totalBytesFn()
+	if b <= 0 {
+		return 0
+	}
+	return roundGB(float64(b))
+}
+
+func detectTotalBytes() int64 {
+	switch runtime.GOOS {
+	case "darwin":
+		out, err := exec.Command("sysctl", "-n", "hw.memsize").Output()
+		if err != nil {
+			return 0
+		}
+		n, err := strconv.ParseInt(strings.TrimSpace(string(out)), 10, 64)
+		if err != nil || n <= 0 {
+			return 0
+		}
+		return n
+	case "linux":
+		b, ok := linuxMemTotalBytes()
+		if !ok {
+			return 0
+		}
+		return b
+	default:
+		return 0
+	}
+}
 
 // roundGB matches Python round(bytes/1024^3, 1).
 func roundGB(bytesVal float64) float64 {
 	return math.Round(bytesVal/(1024*1024*1024)*10) / 10
 }
-
-var darwinFreeRE = regexp.MustCompile(`(?s)Pages free:\s+(\d+).*?Pages inactive:\s+(\d+).*?Pages speculative:\s+(\d+)`)
-var darwinPageRE = regexp.MustCompile(`page size of (\d+) bytes`)
 
 // AvailableGB returns available host RAM in GB for memory-cap checks, with a
 // conservative fallback when detection fails.
@@ -33,8 +64,12 @@ func AvailableGB() float64 {
 	if free, ok := freeGB(); ok {
 		return free
 	}
-	log.Printf("host memory unavailable on %s — using %.1f GB fallback", runtime.GOOS, fallbackAvailableGB)
-	return fallbackAvailableGB
+	if t := TotalGB(); t > 0 {
+		log.Printf("host free-memory probe failed on %s — using 25%% of %.1f GB installed", runtime.GOOS, t)
+		return math.Round(t*0.25*10) / 10
+	}
+	log.Printf("host memory unavailable on %s", runtime.GOOS)
+	return 0
 }
 
 func freeGB() (float64, bool) {
@@ -46,39 +81,6 @@ func freeGB() (float64, bool) {
 	default:
 		return 0, false
 	}
-}
-
-func darwinFreeGB() (float64, bool) {
-	out, err := exec.Command("sysctl", "-n", "hw.memsize").Output()
-	if err != nil {
-		log.Printf("darwin memory snapshot failed: %v", err)
-		return 0, false
-	}
-	totalBytes, err := strconv.ParseInt(strings.TrimSpace(string(out)), 10, 64)
-	if err != nil || totalBytes <= 0 {
-		return 0, false
-	}
-	vm, err := exec.Command("vm_stat").Output()
-	if err != nil {
-		log.Printf("darwin vm_stat failed: %v", err)
-		return 0, false
-	}
-	pageSize := int64(4096)
-	if m := darwinPageRE.FindSubmatch(vm); m != nil {
-		if ps, err := strconv.ParseInt(string(m[1]), 10, 64); err == nil {
-			pageSize = ps
-		}
-	}
-	m := darwinFreeRE.FindSubmatch(vm)
-	if m == nil {
-		return 0, false
-	}
-	var pages int64
-	for i := 1; i <= 3; i++ {
-		n, _ := strconv.ParseInt(string(m[i]), 10, 64)
-		pages += n
-	}
-	return roundGB(float64(pages * pageSize)), true
 }
 
 var meminfoRE = regexp.MustCompile(`^(\w+):\s+(\d+)\s+kB$`)
@@ -120,6 +122,27 @@ func linuxFreeGB() (float64, bool) {
 	return roundGB(float64(availKB * 1024)), true
 }
 
+func linuxMemTotalBytes() (int64, bool) {
+	f, err := os.Open("/proc/meminfo")
+	if err != nil {
+		return 0, false
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		m := meminfoRE.FindStringSubmatch(strings.TrimSpace(sc.Text()))
+		if m == nil || m[1] != "MemTotal" {
+			continue
+		}
+		kb, err := strconv.ParseInt(m[2], 10, 64)
+		if err != nil || kb <= 0 {
+			return 0, false
+		}
+		return kb * 1024, true
+	}
+	return 0, false
+}
+
 // preferredBackend mirrors memory_utils.preferred_backend (only the scale need).
 func preferredBackend() string {
 	switch runtime.GOOS {
@@ -156,19 +179,27 @@ var modeMemoryWeight = map[string]float64{
 	"tree_of_thought": 3.0,
 }
 
-const gbPerWeight = 4.0
-
-// RequiredGB is the host RAM required before starting a mode.
+// RequiredGB is a fraction of *this* machine's installed RAM. Weight 3
+// (map_reduce, tree_of_thought) is 1/3 of the box; weight 2 is 2/9.
 func RequiredGB(modeID string) float64 {
 	weight, ok := modeMemoryWeight[modeID]
 	if !ok {
 		weight = 2.0
 	}
-	return weight * gbPerWeight * modeMemoryWeightScale()
+	total := TotalGB()
+	if total <= 0 {
+		return 0
+	}
+	return math.Round(weight/9.0*total*modeMemoryWeightScale()*10) / 10
 }
 
 // CheckModeMemoryOK returns (ok, errMessage) using a live snapshot.
+// COFISWARM_ORCH_SKIP_MEMORY_GUARD=1 disables the check so unit tests that
+// drive map_reduce through httptest do not fail when host inference is loaded.
 func CheckModeMemoryOK(modeID string) (bool, string) {
+	if os.Getenv("COFISWARM_ORCH_SKIP_MEMORY_GUARD") == "1" {
+		return true, ""
+	}
 	required := RequiredGB(modeID)
 	free := AvailableGB()
 	if free < required {

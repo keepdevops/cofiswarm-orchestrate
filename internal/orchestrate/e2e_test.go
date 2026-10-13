@@ -5,12 +5,19 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/keepdevops/cofiswarm-orchestrate/pkg/manager"
 )
+
+func TestMain(m *testing.M) {
+	// httptest backends do not consume the live RAM the mode weights assume.
+	_ = os.Setenv("COFISWARM_ORCH_SKIP_MEMORY_GUARD", "1")
+	os.Exit(m.Run())
+}
 
 // fakeMLX serves an mlx_lm.server-compatible SSE stream emitting `reply`.
 func fakeMLX(reply string) *httptest.Server {
