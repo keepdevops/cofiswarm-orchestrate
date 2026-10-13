@@ -4,7 +4,6 @@
 package manager
 
 import (
-	"github.com/keepdevops/cofiswarm-orchestrate/internal/xdgpath"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -14,6 +13,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/keepdevops/cofiswarm-orchestrate/internal/xdgpath"
 	"github.com/keepdevops/cofiswarm-tools/pkg/mode"
 )
 
