@@ -2,8 +2,8 @@
 // cofiswarm_orchestrate.mlx_coordinator.sidecar). It serves /api/orchestrate*
 // on COFISWARM_ORCH_PORT (default 8025), handling the map_reduce, speculative,
 // critic_debate, and tree_of_thought modes. All agents speak the OpenAI
-// /v1/chat/completions API, so the MLX backend works for any engine. It also
-// replaces the duplicate cofiswarm-infer-mlx sidecar entrypoint.
+// /v1/chat/completions API, so the MLX backend works for any engine. The .infer.mlx.*
+// bus identity belongs to cofiswarm-infer-mlx, not to this sidecar.
 package main
 
 import (
@@ -27,8 +27,6 @@ import (
 func main() {
 	host := flag.String("host", envOr("ORCH_SIDECAR_HOST", "127.0.0.1"), "listen host")
 	port := flag.Int("port", envIntOr2("COFISWARM_ORCH_PORT", "ORCH_SIDECAR_PORT", 8025), "listen port")
-	component := flag.String("component", envOr("ORCH_SIDECAR_COMPONENT", "orchestrate"),
-		"bus identity: 'orchestrate' (.orchestrate.*) or 'infer-mlx' (.infer.mlx.*)")
 	flag.Parse()
 
 	swarm, err := manager.New("").LoadSwarm()
@@ -37,9 +35,6 @@ func main() {
 	}
 
 	busName, busRoutes := "orchestrate", bus.Routes()
-	if *component == "infer-mlx" {
-		busName, busRoutes = "infer-mlx", bus.InferMLXRoutes(bus.MLXCheck(agentHost(), mlxPorts(swarm)))
-	}
 	svc := orchestrate.NewService(swarm)
 	defer svc.Close()
 	log.Printf("orch-sidecar: loaded %d agents for orchestrate modes", len(swarm))
@@ -135,17 +130,3 @@ func envIntOr2(key, legacy string, def int) int {
 	}
 	return envIntOr(legacy, def)
 }
-
-// mlxPorts lists the ports of the swarm's MLX-engine agents (for the .infer.mlx.health check).
-func mlxPorts(swarm map[string]manager.AgentConfig) []int {
-	var ports []int
-	for _, a := range swarm {
-		if a.Engine != nil && *a.Engine == "mlx" && a.Port != nil {
-			ports = append(ports, *a.Port)
-		}
-	}
-	return ports
-}
-
-// agentHost is where the model servers listen (COFISWARM_AGENT_HOST, default 127.0.0.1).
-func agentHost() string { return envOr("COFISWARM_AGENT_HOST", "127.0.0.1") }
