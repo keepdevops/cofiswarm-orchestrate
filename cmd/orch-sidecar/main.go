@@ -31,14 +31,14 @@ func main() {
 		"bus identity: 'orchestrate' (.orchestrate.*) or 'infer-mlx' (.infer.mlx.*)")
 	flag.Parse()
 
-	busName, busRoutes := "orchestrate", bus.Routes()
-	if *component == "infer-mlx" {
-		busName, busRoutes = "infer-mlx", bus.InferMLXRoutes()
-	}
-
 	swarm, err := manager.New("").LoadSwarm()
 	if err != nil {
 		log.Fatalf("orch-sidecar: %v", err)
+	}
+
+	busName, busRoutes := "orchestrate", bus.Routes()
+	if *component == "infer-mlx" {
+		busName, busRoutes = "infer-mlx", bus.InferMLXRoutes(bus.MLXCheck(agentHost(), mlxPorts(swarm)))
 	}
 	svc := orchestrate.NewService(swarm)
 	defer svc.Close()
@@ -135,3 +135,17 @@ func envIntOr2(key, legacy string, def int) int {
 	}
 	return envIntOr(legacy, def)
 }
+
+// mlxPorts lists the ports of the swarm's MLX-engine agents (for the .infer.mlx.health check).
+func mlxPorts(swarm map[string]manager.AgentConfig) []int {
+	var ports []int
+	for _, a := range swarm {
+		if a.Engine != nil && *a.Engine == "mlx" && a.Port != nil {
+			ports = append(ports, *a.Port)
+		}
+	}
+	return ports
+}
+
+// agentHost is where the model servers listen (COFISWARM_AGENT_HOST, default 127.0.0.1).
+func agentHost() string { return envOr("COFISWARM_AGENT_HOST", "127.0.0.1") }
