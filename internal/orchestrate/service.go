@@ -46,10 +46,18 @@ func (s *Service) Close() {
 	}
 }
 
-// Register wires both orchestrate routes onto a mux.
+// Register wires both orchestrate routes, plus /healthz and /health, onto a mux.
+// The health routes match the other services so stack probes can see orchestrate.
 func (s *Service) Register(mux *http.ServeMux) {
 	mux.HandleFunc("/api/orchestrate", s.handleOrchestrate)
 	mux.HandleFunc("/api/orchestrate/stream", s.handleOrchestrateStream)
+	mux.HandleFunc("/healthz", health)
+	mux.HandleFunc("/health", health)
+}
+
+func health(w http.ResponseWriter, _ *http.Request) {
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte("ok"))
 }
 
 // request is the parsed, validated common preamble of both handlers.
