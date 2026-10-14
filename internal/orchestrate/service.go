@@ -24,12 +24,14 @@ type Service struct {
 	modes    map[string]mode.OrchestrationMode
 }
 
-// NewService builds backends from the swarm (one MlxBackend per engine/group —
-// llama and mlx speak the same OpenAI API, so MlxBackend works for any engine).
+// NewService builds one backend per agent — its own port and system prompt (llama and mlx
+// speak the same OpenAI API, so MlxBackend works for any engine). Keying by engine instead
+// sent every llama agent to whichever llama agent was registered last; mode.BackendFor
+// resolves the agent's own key first.
 func NewService(swarm map[string]manager.AgentConfig) *Service {
 	backends := make(map[string]backend.InferenceBackend, len(swarm))
 	for agentID, cfg := range swarm {
-		key := firstNonEmpty(deref(cfg.Engine), deref(cfg.ServerGroup), agentID)
+		key := agentID
 		if cfg.Port == nil || *cfg.Port <= 0 {
 			// No guessed default: a made-up port would route this agent to some other model.
 			log.Printf("orchestrate: agent %q has no port in the swarm config; not serving it", agentID)
@@ -169,22 +171,6 @@ func (s *Service) handleOrchestrate(w http.ResponseWriter, r *http.Request) {
 		"result": strings.Join(parts, ""), "session_id": req.sessionID,
 		"mode": req.modeID, "meta": meta,
 	})
-}
-
-func firstNonEmpty(vals ...string) string {
-	for _, v := range vals {
-		if v != "" {
-			return v
-		}
-	}
-	return ""
-}
-
-func deref(p *string) string {
-	if p == nil {
-		return ""
-	}
-	return *p
 }
 
 func sortedKeys(m map[string]manager.AgentConfig) []string {

@@ -39,7 +39,7 @@ func TestRAGInjectedExactlyOnce(t *testing.T) {
 	rec := &recordingBackend{}
 	svc := newTestService() // single agent a1 on engine e1
 	defer svc.Close()
-	svc.Backends["e1"] = rec // capture both map + reduce calls (a1 is worker and synth)
+	svc.Backends["a1"] = rec // capture both map + reduce calls (a1 is worker and synth)
 
 	mux := http.NewServeMux()
 	svc.Register(mux)

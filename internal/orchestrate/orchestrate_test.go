@@ -110,8 +110,9 @@ func TestHandlerValidation(t *testing.T) {
 func TestBackendKeying(t *testing.T) {
 	svc := newTestService()
 	defer svc.Close()
-	if _, ok := svc.Backends["e1"]; !ok {
-		t.Errorf("backend should be keyed by engine 'e1', have %v", keysOf(svc.Backends))
+	// One backend per agent: an engine can run several servers (see routing_test.go).
+	if _, ok := svc.Backends["a1"]; !ok || len(svc.Backends) != 1 {
+		t.Errorf("backend should be keyed by agent 'a1', have %v", keysOf(svc.Backends))
 	}
 }
 
