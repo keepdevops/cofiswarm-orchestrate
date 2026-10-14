@@ -145,6 +145,7 @@ func (s *Service) handleOrchestrate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var parts []string
+	var agentErrs []map[string]any
 	meta := map[string]any{}
 	err := req.mode.Execute(r.Context(), req.modeCtx, req.prompt, func(e mode.Event) error {
 		switch e.Kind {
@@ -156,6 +157,7 @@ func (s *Service) handleOrchestrate(w http.ResponseWriter, r *http.Request) {
 			}
 		case "error":
 			log.Printf("orchestrate: mode=%s agent=%s error: %s", req.modeID, e.AgentID, e.Text)
+			agentErrs = append(agentErrs, map[string]any{"agent_id": e.AgentID, "error": e.Text})
 		}
 		return nil
 	})
@@ -164,11 +166,28 @@ func (s *Service) handleOrchestrate(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	result := strings.Join(parts, "")
+	// Agents failed and nothing came back: that is a failed request, not an empty answer.
+	if result == "" && len(agentErrs) > 0 {
+		log.Printf("orchestrate: mode=%s session=%s: no result, %d agent error(s)", req.modeID, req.sessionID, len(agentErrs))
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadGateway)
+		if err := json.NewEncoder(w).Encode(map[string]any{
+			"error": "every agent call failed", "agent_errors": agentErrs,
+			"session_id": req.sessionID, "mode": req.modeID,
+		}); err != nil {
+			log.Printf("orchestrate: write JSON: %v", err)
+		}
+		return
+	}
+	if len(agentErrs) > 0 {
+		meta["agent_errors"] = agentErrs // partial result: say which agents failed
+	}
 	if rc, ok := req.params["rag_context"].([]map[string]any); ok && len(rc) > 0 {
 		meta["rag_chunks"] = rc
 	}
 	writeJSON(w, map[string]any{
-		"result": strings.Join(parts, ""), "session_id": req.sessionID,
+		"result": result, "session_id": req.sessionID,
 		"mode": req.modeID, "meta": meta,
 	})
 }
