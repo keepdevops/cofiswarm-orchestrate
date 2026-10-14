@@ -22,6 +22,7 @@ import (
 	"github.com/keepdevops/cofiswarm-orchestrate/internal/bus"
 	"github.com/keepdevops/cofiswarm-orchestrate/internal/orchestrate"
 	"github.com/keepdevops/cofiswarm-orchestrate/pkg/manager"
+	"github.com/keepdevops/cofiswarm-orchestrate/pkg/memory"
 )
 
 func main() {
@@ -33,6 +34,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("orch-sidecar: %v", err)
 	}
+	memory.VLLMPorts = vllmPorts(swarm)
 
 	busName, busRoutes := "orchestrate", bus.Routes()
 	svc := orchestrate.NewService(swarm)
@@ -129,4 +131,17 @@ func envIntOr2(key, legacy string, def int) int {
 		}
 	}
 	return envIntOr(legacy, def)
+}
+
+// vllmPorts lists the distinct ports of the swarm's vllm-engine agents (memory's vLLM probe).
+func vllmPorts(swarm map[string]manager.AgentConfig) []int {
+	seen := map[int]bool{}
+	var ports []int
+	for _, a := range swarm {
+		if a.Engine != nil && *a.Engine == "vllm" && a.Port != nil && *a.Port > 0 && !seen[*a.Port] {
+			seen[*a.Port] = true
+			ports = append(ports, *a.Port)
+		}
+	}
+	return ports
 }

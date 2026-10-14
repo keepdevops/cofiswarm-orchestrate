@@ -65,3 +65,12 @@ func TestCheckModeMemoryOK(t *testing.T) {
 		t.Error("AvailableGB should be positive")
 	}
 }
+
+func TestVLLMUnreachableWithoutConfiguredPorts(t *testing.T) {
+	old := VLLMPorts
+	t.Cleanup(func() { VLLMPorts = old })
+	VLLMPorts = nil
+	if dockerVLLMReachable() {
+		t.Fatal("no configured vLLM ports must mean unreachable, not a probe of guessed ports")
+	}
+}

@@ -214,9 +214,14 @@ func which(bin string) bool {
 	return err == nil
 }
 
-// dockerVLLMReachable is true when at least one vLLM port responds.
+// VLLMPorts are the configured vLLM servers' ports — set from the swarm config (agents whose
+// engine is vllm) by the caller. It replaces a hardcoded 8080–8083 list, whose 8083 is the MLX
+// server's port: any MLX listener made vLLM look reachable.
+var VLLMPorts []int
+
+// dockerVLLMReachable is true when at least one configured vLLM port responds.
 func dockerVLLMReachable() bool {
-	for _, p := range []int{8080, 8081, 8082, 8083} {
+	for _, p := range VLLMPorts {
 		conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", p), 400*time.Millisecond)
 		if err == nil {
 			conn.Close()

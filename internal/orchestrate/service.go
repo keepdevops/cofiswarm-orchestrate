@@ -30,11 +30,12 @@ func NewService(swarm map[string]manager.AgentConfig) *Service {
 	backends := make(map[string]backend.InferenceBackend, len(swarm))
 	for agentID, cfg := range swarm {
 		key := firstNonEmpty(deref(cfg.Engine), deref(cfg.ServerGroup), agentID)
-		port := 8083
-		if cfg.Port != nil && *cfg.Port > 0 {
-			port = *cfg.Port
+		if cfg.Port == nil || *cfg.Port <= 0 {
+			// No guessed default: a made-up port would route this agent to some other model.
+			log.Printf("orchestrate: agent %q has no port in the swarm config; not serving it", agentID)
+			continue
 		}
-		backends[key] = mlx.New(port, agentID, cfg.SystemPrompt, cfg.MaxTokens, 0)
+		backends[key] = mlx.New(*cfg.Port, agentID, cfg.SystemPrompt, cfg.MaxTokens, 0)
 	}
 	return &Service{Swarm: swarm, Backends: backends, modes: mode.Registry()}
 }

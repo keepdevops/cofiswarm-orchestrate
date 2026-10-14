@@ -9,7 +9,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 
@@ -17,17 +16,12 @@ import (
 	"github.com/keepdevops/cofiswarm-tools/pkg/mode"
 )
 
-// defaultModelDir mirrors scripts/matrix-env.sh — the MATRIX_MODEL_DIR fallback.
-func defaultModelDir() string {
-	if runtime.GOOS == "darwin" {
-		return "/Users/Shared/llama/models"
-	}
-	return ""
-}
-
+// MATRIX_MODEL_DIR has no built-in default: the deploy passes it (cofiswarm-deploy .env), and
+// model paths that reference ${MATRIX_MODEL_DIR} stay unresolved — and fail loudly where the
+// file is opened — rather than silently pointing at a guessed machine path.
 func init() {
 	if os.Getenv("MATRIX_MODEL_DIR") == "" {
-		_ = os.Setenv("MATRIX_MODEL_DIR", defaultModelDir())
+		log.Printf("orchestrate: MATRIX_MODEL_DIR is not set; ${MATRIX_MODEL_DIR} model paths will not resolve")
 	}
 }
 
