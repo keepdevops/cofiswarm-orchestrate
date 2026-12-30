@@ -18,7 +18,7 @@ This repo is a self-supporting Go module in the larger Cofiswarm stack: it owns 
 
 Supported `mode` values (from `cofiswarm-tools` `mode.Registry()`):
 
-- `map_reduce` — map `params.chunks` across workers, then a synthesizer. The HTTP `result` joins every worker output plus the synthesizer's answer (all emitted `token` events), not the synthesizer alone.
+- `map_reduce` — map `params.chunks` across workers, then a synthesizer. Worker findings and the synthesizer stream as `token` events; the final HTTP/SSE `result` is the synthesizer answer from the mode's `result` event (falls back to joined tokens only if that Text is empty).
 - `speculative` — drafter + verifier (`params.drafter`, `params.verifier`)
 - `critic_debate` — generator/critic loop until SHIP or `max_rounds`
 - `tree_of_thought` — branched generation + scorer prune

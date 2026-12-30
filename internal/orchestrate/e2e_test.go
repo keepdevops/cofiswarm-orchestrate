@@ -2,6 +2,7 @@ package orchestrate
 
 import (
 	"bufio"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -99,6 +100,7 @@ func TestEndToEndStream(t *testing.T) {
 		t.Fatalf("status %d", rec.Code)
 	}
 	var sawToken, sawDone bool
+	var doneResult string
 	sc := bufio.NewScanner(strings.NewReader(rec.Body.String()))
 	for sc.Scan() {
 		line := sc.Text()
@@ -107,12 +109,24 @@ func TestEndToEndStream(t *testing.T) {
 		}
 		if strings.HasPrefix(line, "event: done") {
 			sawDone = true
+			if !sc.Scan() {
+				t.Fatal("done event missing data line")
+			}
+			data := strings.TrimPrefix(sc.Text(), "data: ")
+			var payload map[string]any
+			if err := json.Unmarshal([]byte(data), &payload); err != nil {
+				t.Fatalf("done json: %v (%s)", err, data)
+			}
+			doneResult, _ = payload["result"].(string)
 		}
 	}
 	if !sawToken || !sawDone {
 		t.Errorf("SSE stream missing events (token=%v done=%v):\n%s", sawToken, sawDone, rec.Body.String())
 	}
-	if !strings.Contains(rec.Body.String(), "summary") {
-		t.Errorf("expected synthesizer output in done event: %s", rec.Body.String())
+	if !strings.Contains(doneResult, "summary") {
+		t.Errorf("expected synthesizer output in done result: %q", doneResult)
+	}
+	if strings.Contains(doneResult, "found") {
+		t.Errorf("done result must be synthesizer-only, not worker tokens: %q", doneResult)
 	}
 }

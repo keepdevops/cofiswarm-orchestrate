@@ -138,6 +138,17 @@ func (s *Service) parse(w http.ResponseWriter, r *http.Request) (*request, bool)
 	return &request{body, modeID, prompt, m, sessionID, params, ctx}, true
 }
 
+// resolveResult prefers a non-empty result-event Text over joined token text.
+// Modes such as map_reduce emit worker outputs as tokens and put only the
+// synthesizer answer on the result event; streaming clients still see every
+// token live — this selects the final HTTP/SSE result field only.
+func resolveResult(resultText string, tokenParts []string) string {
+	if resultText != "" {
+		return resultText
+	}
+	return strings.Join(tokenParts, "")
+}
+
 // handleOrchestrate runs a mode to completion and returns blocking JSON.
 func (s *Service) handleOrchestrate(w http.ResponseWriter, r *http.Request) {
 	req, ok := s.parse(w, r)
@@ -145,6 +156,7 @@ func (s *Service) handleOrchestrate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var parts []string
+	var resultText string
 	var agentErrs []map[string]any
 	meta := map[string]any{}
 	err := req.mode.Execute(r.Context(), req.modeCtx, req.prompt, func(e mode.Event) error {
@@ -152,6 +164,7 @@ func (s *Service) handleOrchestrate(w http.ResponseWriter, r *http.Request) {
 		case "token":
 			parts = append(parts, e.Text)
 		case "result":
+			resultText = e.Text
 			if e.Meta != nil {
 				meta = cloneBody(e.Meta)
 			}
@@ -166,7 +179,7 @@ func (s *Service) handleOrchestrate(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	result := strings.Join(parts, "")
+	result := resolveResult(resultText, parts)
 	// Agents failed and nothing came back: that is a failed request, not an empty answer.
 	if result == "" && len(agentErrs) > 0 {
 		log.Printf("orchestrate: mode=%s session=%s: no result, %d agent error(s)", req.modeID, req.sessionID, len(agentErrs))
