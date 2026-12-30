@@ -1,5 +1,9 @@
 package memory
 
+// Darwin free-RAM helpers live here (not in a *_darwin.go file) so the package
+// still type-checks on Linux: freeGB() in memory.go references darwinFreeGB in
+// a GOOS switch that the compiler always resolves.
+
 import (
 	"log"
 	"os/exec"
