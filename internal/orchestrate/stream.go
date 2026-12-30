@@ -39,6 +39,7 @@ func (s *Service) handleOrchestrateStream(w http.ResponseWriter, r *http.Request
 	}
 
 	var resultParts []string
+	var resultText string
 	finalMeta := map[string]any{}
 	tokenCounts := map[string]int{}
 	agentElapsed := map[string]float64{}
@@ -66,6 +67,7 @@ func (s *Service) handleOrchestrateStream(w http.ResponseWriter, r *http.Request
 			}
 			send("agent_end", map[string]any{"agent_id": e.AgentID})
 		case "result":
+			resultText = e.Text
 			if e.Meta != nil {
 				finalMeta = cloneBody(e.Meta)
 			}
@@ -95,7 +97,7 @@ func (s *Service) handleOrchestrateStream(w http.ResponseWriter, r *http.Request
 		finalMeta["timings"] = timings
 	}
 	send("done", map[string]any{
-		"result": strings.Join(resultParts, ""), "session_id": req.sessionID,
+		"result": resolveResult(resultText, resultParts), "session_id": req.sessionID,
 		"mode": req.modeID, "meta": finalMeta,
 	})
 }
